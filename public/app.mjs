@@ -1,17 +1,26 @@
 import { amount, estimate, formatPrice, ranked } from './pricing.mjs';
+import { languages, resolveLocale, translate, translateSource } from './i18n.mjs';
 
 const find = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]));
-const collator = new Intl.Collator('zh-Hans', { numeric: true, sensitivity: 'base' });
-const count = new Intl.NumberFormat('zh-Hans');
-const time = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-});
+const languageKey = 'model-price-tag.language';
+let languagePreference = 'auto';
+try {
+  const saved = localStorage.getItem(languageKey);
+  if (languages.includes(saved)) languagePreference = saved;
+} catch {
+  // Automatic and session-only language selection still work without storage.
+}
+let locale;
+let collator;
+let count;
+let time;
+const t = (key, values) => translate(locale, key, values);
+const sourceText = value => translateSource(locale, value);
 const defaults = { input: 1, output: .25, read: 0, write: 0 };
 const fields = ['input', 'output', 'read', 'write', 'total'];
-const labels = { input: '输入', output: '输出', read: '缓存命中', write: '缓存写入', total: '估算合计' };
 const pageSize = 16;
 const featured = [
   ['deepseek/deepseek-v4.1-flash-1017', 'DeepSeek V4.1 Flash 1017', 'DeepSeek'],
@@ -38,7 +47,38 @@ let snapshot;
 let offers = [];
 let chartModel;
 let providerOptions = '';
+let loadFailed = false;
 const titles = new Map();
+
+function renderLanguage() {
+  find('language').value = languagePreference;
+  const preferences = navigator.languages?.length ? navigator.languages : [navigator.language];
+  const next = resolveLocale(preferences, languagePreference);
+  if (next === locale) return;
+  locale = next;
+  document.documentElement.lang = locale;
+  collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+  count = new Intl.NumberFormat(locale);
+  time = new Intl.DateTimeFormat(locale, {
+    timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+  for (const element of document.querySelectorAll('[data-i18n]')) {
+    element.textContent = t(element.dataset.i18n);
+  }
+  for (const [marker, attribute] of Object.entries({
+    'i18n-aria': 'aria-label', 'i18n-placeholder': 'placeholder', 'i18n-content': 'content',
+  })) {
+    for (const element of document.querySelectorAll(`[data-${marker}]`)) {
+      element.setAttribute(attribute, t(element.getAttribute(`data-${marker}`)));
+    }
+  }
+  if (snapshot && !loadFailed) {
+    summaryStatus();
+    render();
+  } else if (loadFailed) {
+    renderLoadError();
+  }
+}
 
 function price(value, currency = state.currency) {
   return formatPrice(value, currency);
@@ -89,7 +129,7 @@ function matchingGroups() {
   const activeSort = state.sort || 'total';
   const out = [];
   for (const [key, members] of grouped) {
-    const officialFirst = [...members].sort((a, b) => collator.compare(a.vendor.name, b.vendor.name));
+    const officialFirst = [...members].sort((a, b) => collator.compare(sourceText(a.vendor.name), sourceText(b.vendor.name)));
     const sorted = ranked(officialFirst, offer => valueFor(offer, activeSort), state.descending);
     out.push({
       key, title: titles.get(key), members: sorted, first: sorted[0],
@@ -125,9 +165,9 @@ function renderControls() {
     button.setAttribute('aria-pressed', String(state.model === button.dataset.pick));
   }
   const vendors = Object.entries(snapshot.providers).filter(([, vendor]) => inScope(vendor));
-  const options = ['<option value="">全部厂商</option>', ...vendors.sort((a, b) =>
-    collator.compare(a[1].name, b[1].name)).map(([key, vendor]) =>
-    `<option value="${esc(key)}">${esc(vendor.name)}</option>`)].join('');
+  const options = [`<option value="">${esc(t('allProviders'))}</option>`, ...vendors.sort((a, b) =>
+    collator.compare(sourceText(a[1].name), sourceText(b[1].name))).map(([key, vendor]) =>
+    `<option value="${esc(key)}">${esc(sourceText(vendor.name))}</option>`)].join('');
   if (options !== providerOptions) {
     find('provider').innerHTML = options;
     providerOptions = options;
@@ -140,11 +180,12 @@ function renderControls() {
 
 function vendorCell(offer, providerCount = 0, isDescending = false) {
   const vendor = offer.vendor;
-  const role = { official: '原厂', cloud: '云平台', gateway: '聚合平台' }[vendor.kind];
+  const name = sourceText(vendor.name);
+  const roleKey = { official: 'maker', cloud: 'cloud', gateway: 'gateway' }[vendor.kind];
   const description = providerCount > 1
-    ? `${providerCount} 家中${isDescending ? '最高' : '最低'}`
-    : [vendor.region === 'cn' ? '中国区' : '海外及国际站', role].join(' · ');
-  return `<td><div class="provider-text"><span class="vendor-name" title="${esc(vendor.name)}">${esc(vendor.name)}</span><span class="sub">${esc(description)}</span></div></td>`;
+    ? t(isDescending ? 'worstFrom' : 'bestFrom', { count: count.format(providerCount) })
+    : [t(vendor.region === 'cn' ? 'china' : 'international'), t(roleKey)].join(' · ');
+  return `<td><div class="provider-text"><span class="vendor-name" title="${esc(name)}">${esc(name)}</span><span class="sub">${esc(description)}</span></div></td>`;
 }
 
 function priceCells(offer, minimal = {}) {
@@ -152,12 +193,13 @@ function priceCells(offer, minimal = {}) {
     const value = valueFor(offer, key);
     const classes = ['number', key === 'total' ? 'total-cell' : '', value === null ? 'missing' : ''];
     if (value !== null && minimal[key] === value) classes.push('best-value');
-    return `<td class="${classes.join(' ')}"${value === null ? ' title="来源未提供，或合计缺少所需费率"' : ''}>${price(value)}</td>`;
+    return `<td class="${classes.join(' ')}"${value === null ? ` title="${esc(t('missing'))}"` : ''}>${price(value)}</td>`;
   }).join('');
 }
 
 function sourceCell(offer) {
-  return `<td><button type="button" class="source-button" data-offer="${offer.index}" aria-label="${esc(offer.vendor.name + ' ' + offer.name + ' 报价来源')}">详情</button></td>`;
+  const name = sourceText(offer.vendor.name) + ' ' + offer.name;
+  return `<td><button type="button" class="source-button" data-offer="${offer.index}" aria-label="${esc(t('quoteAria', { name }))}">${esc(t('details'))}</button></td>`;
 }
 
 function renderGroup(group) {
@@ -174,20 +216,22 @@ function renderGroup(group) {
       }
     }
   }
-  const caption = providers > 1 ? `${providers} 家平台 · ${members.length} 条报价` : first.id;
+  const caption = providers > 1
+    ? t('providerQuotes', { providers: count.format(providers), quotes: count.format(members.length) }) : first.id;
   const header = `<tr class="group${open ? ' expanded' : ''}"><td>
     <button class="model-button" type="button" data-expand="${esc(key)}" aria-expanded="${open}">
       <span class="toggle" aria-hidden="true">${open ? '−' : '+'}</span>
       <span class="model-text"><span class="model-name" title="${esc(title)}">${esc(title)}</span><span class="sub" title="${esc(caption)}">${esc(caption)}</span></span>
     </button></td>${vendorCell(first, availableVendors, state.descending)}${priceCells(first, minimum)}${sourceCell(first)}</tr>`;
   if (!open) return header;
-  return header + members.map(offer => `<tr class="offer"><td><div class="endpoint"><span class="model-name" title="${esc(offer.name)}">${esc(offer.name)}</span><span class="sub" title="${esc(offer.id)}">${esc(offer.id)}${offer.special ? ' · 特殊端点' : ''}</span></div></td>${vendorCell(offer)}${priceCells(offer, minimum)}${sourceCell(offer)}</tr>`).join('');
+  return header + members.map(offer => `<tr class="offer"><td><div class="endpoint"><span class="model-name" title="${esc(offer.name)}">${esc(offer.name)}</span><span class="sub" title="${esc(offer.id)}">${esc(offer.id)}${offer.special ? ' · ' + esc(t('special')) : ''}</span></div></td>${vendorCell(offer)}${priceCells(offer, minimum)}${sourceCell(offer)}</tr>`).join('');
 }
 
 function usageText(usage) {
-  const base = `${count.format(usage.input)}M 输入 + ${count.format(usage.output)}M 输出`;
-  const cache = `${usage.read ? ` · 命中 ${usage.read}%` : ''}${usage.write ? ` · 写入 ${usage.write}%` : ''}`;
-  return base + cache;
+  const parts = [t('usageBase', { input: count.format(usage.input), output: count.format(usage.output) })];
+  if (usage.read) parts.push(t('hitShare', { value: count.format(usage.read) }));
+  if (usage.write) parts.push(t('writeShare', { value: count.format(usage.write) }));
+  return parts.join(' · ');
 }
 
 function renderCatalog() {
@@ -197,18 +241,22 @@ function renderCatalog() {
   const start = (state.page - 1) * pageSize;
   find('quote-table').innerHTML = groups.length
     ? groups.slice(start, start + pageSize).map(renderGroup).join('')
-    : '<tr><td class="blank" colspan="8">没有符合条件的报价</td></tr>';
+    : `<tr><td class="blank" colspan="8">${esc(t('noMatches'))}</td></tr>`;
   const rowCount = groups.reduce((sum, group) => sum + group.members.length, 0);
   const groupName = state.model && titles.get(state.model) ? titles.get(state.model) + ' · ' : '';
-  find('result').textContent = `${groupName}${count.format(groups.length)} 个模型 · ${count.format(rowCount)} 条报价`;
+  const modelCount = t(groups.length === 1 ? 'modelCount' : 'modelsCount', { count: count.format(groups.length) });
+  const quoteCount = t(rowCount === 1 ? 'quoteCount' : 'quotesCount', { count: count.format(rowCount) });
+  find('result').textContent = `${groupName}${modelCount} · ${quoteCount}`;
   find('pager').innerHTML = last > 1
-    ? `<button type="button" data-page="${state.page - 1}" ${state.page === 1 ? 'disabled' : ''}>上一页</button>
-       <span>第 ${state.page} / ${last} 页</span>
-       <button type="button" data-page="${state.page + 1}" ${state.page === last ? 'disabled' : ''}>下一页</button>`
+    ? `<button type="button" data-page="${state.page - 1}" ${state.page === 1 ? 'disabled' : ''}>${esc(t('previous'))}</button>
+       <span>${esc(t('pageStatus', { page: count.format(state.page), last: count.format(last) }))}</span>
+       <button type="button" data-page="${state.page + 1}" ${state.page === last ? 'disabled' : ''}>${esc(t('next'))}</button>`
     : '';
-  const currency = state.currency === 'CNY' ? '人民币' : '美元';
-  const basis = state.sort && state.sort !== 'total' ? ` · 按${labels[state.sort]}选取每组代表报价` : '';
-  find('table-notes').textContent = `${currency} · 估算用量 ${usageText(state.usage)}${basis} · — 表示费率缺失或无法换算`;
+  const currency = t(state.currency === 'CNY' ? 'cny' : 'usd');
+  const notes = [t('tableDisplay', { currency, usage: usageText(state.usage) })];
+  if (state.sort && state.sort !== 'total') notes.push(t('chosenBy', { field: t(state.sort) }));
+  notes.push(t('unavailableRate'));
+  find('table-notes').textContent = notes.join(' · ');
 }
 
 function renderChart() {
@@ -221,17 +269,17 @@ function renderChart() {
   }
   selected = ranked(selected, offer => valueFor(offer, 'total'));
   const top = Math.max(0, ...selected.map(offer => valueFor(offer, 'total')));
-  find('spread-heading').textContent = titles.get(chartModel) || '报价样本';
+  find('spread-heading').textContent = titles.get(chartModel) || t('sampleHeading');
   find('spread-open').disabled = !chartModel;
   find('spread-bars').innerHTML = selected.length ? selected.map((offer, index) => {
     const total = valueFor(offer, 'total');
     const width = top ? (100 * total / top).toFixed(2) : 0;
-    const vendor = {'阿里云百炼中国站': '阿里云百炼', '腾讯云 TokenHub': '腾讯云 TokenHub'}[offer.vendor.name] || offer.vendor.name;
+    const vendor = sourceText(offer.provider === 'alibaba-cn' ? '阿里云百炼' : offer.vendor.name);
     return `<div class="bar-row${index === 0 ? ' best' : ''}"><span>${esc(vendor)}</span>
       <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="--fill:${width}%"></span></span>
       <strong>${price(total)}</strong></div>`;
-  }).join('') : '<p>当前用量没有完整报价</p>';
-  find('spread-foot').textContent = `按 ${usageText(state.usage)} 估算 · 已展示平台样本`;
+  }).join('') : `<p>${esc(t('noComplete'))}</p>`;
+  find('spread-foot').textContent = t('chartUsage', { usage: usageText(state.usage) });
 }
 
 function render() {
@@ -266,33 +314,38 @@ function summaryStatus() {
   const stale = Date.now() - Date.parse(snapshot.updated) > 36 * 60 * 60 * 1000;
   const last = time.format(new Date(snapshot.updated));
   const failed = snapshot.sources.some(source => source.state !== 'ok');
-  find('updated').textContent = `${stale ? '快照已超过 36 小时 · ' : ''}最近更新 ${last}（北京时间）${failed ? ' · 部分来源沿用旧值' : ''}`;
-  find('hero-facts').innerHTML = `<span><strong>${count.format(Object.keys(snapshot.providers).length)}</strong> 个厂商目录</span>
-    <span><strong>${count.format(titles.size)}</strong> 个模型</span>
-    <span><strong>${count.format(offers.length)}</strong> 条报价</span>`;
+  const update = [stale && t('stale'), t('updated', { date: last }), failed && t('someStale')];
+  find('updated').textContent = update.filter(Boolean).join(' · ');
+  find('hero-facts').innerHTML = [
+    ['statProviders', Object.keys(snapshot.providers).length],
+    ['statModels', titles.size],
+    ['statQuotes', offers.length],
+  ].map(([label, total]) => `<span><strong>${count.format(total)}</strong> ${esc(t(label))}</span>`).join(' ');
   const fx = snapshot.exchange;
   find('sources-content').innerHTML = snapshot.sources.map(source => sourceLine(
-    source.name, source.url, source.state === 'ok' ? '已更新' : source.checked ? '沿用旧值' : '暂不可用'
-  )).join('') + (fx ? `<p class="method">参考汇率：1 USD = ${fx.rate} CNY（${esc(fx.date)}）。人民币换算随汇率变化，国内来源的美元折算价以原始厂商口径为准。</p>` : '');
+    sourceText(source.name), source.url, t(source.state === 'ok' ? 'statusCurrent' : source.checked ? 'statusStale' : 'statusUnavailable')
+  )).join('') + (fx ? `<p class="method">${esc(t('referenceFX', { rate: fx.rate, date: fx.date }))}</p>` : '');
 }
 
 function openOffer(index) {
   const offer = offers[index];
   if (!offer) return;
-  find('offer-title').textContent = offer.vendor.name + ' · 报价详情';
+  find('offer-title').textContent = sourceText(offer.vendor.name) + ' · ' + t('quoteDetails');
   const rates = (label, prices) => `<div class="offer-rates"><strong>${esc(label)}</strong>
-    <p>${fields.slice(0, 4).map(field => `${labels[field]} ${price(prices[field], offer.currency)}`).join(' · ')}</p></div>`;
-  const links = [[offer.source, offer.sourceUrl], ['厂商定价或文档', offer.vendor.url]]
+    <p>${fields.slice(0, 4).map(field => `${esc(t(field))} ${price(prices[field], offer.currency)}`).join(' · ')}</p></div>`;
+  const links = [[sourceText(offer.source), offer.sourceUrl], [t('vendorDocs'), offer.vendor.url]]
     .filter(([, url], i) => url?.startsWith('https://') && (i === 0 || url !== offer.sourceUrl));
+  const terms = [t('rateUnit', { currency: offer.currency })];
+  if (offer.context) terms.push(t('contextSize', { size: count.format(offer.context) }));
   find('offer-content').innerHTML = `<p><strong>${esc(offer.name)}</strong></p>
     <p class="offer-id">${esc(offer.id)}</p>
-    <p>单价口径 ${offer.currency} / 百万 Token${offer.context ? ' · 标称上下文 ' + count.format(offer.context) : ''}</p>
-    <p>最后获取 ${time.format(new Date(offer.checked))}（北京时间）</p>
-    ${offer.note ? `<p>${esc(offer.note)}</p>` : ''}
-    ${offer.special ? '<p>属于免费或特殊端点，请查阅速率、优惠或部署条件。</p>' : ''}
-    ${rates(offer.options?.length ? '高峰时段' : '基础费率', offer.prices)}
-    ${offer.tiers.map(tier => rates(`单次上下文超过 ${count.format(tier.over)} Token`, tier.prices)).join('')}
-    ${(offer.options || []).map(option => rates(option.label, option.prices)).join('')}
+    <p>${esc(terms.join(' · '))}</p>
+    <p>${esc(t('retrieved', { date: time.format(new Date(offer.checked)) }))}</p>
+    ${offer.note ? `<p>${esc(sourceText(offer.note))}</p>` : ''}
+    ${offer.special ? `<p>${esc(t('specialHint'))}</p>` : ''}
+    ${rates(t(offer.options?.length ? 'peak' : 'baseRate'), offer.prices)}
+    ${offer.tiers.map(tier => rates(t('overContext', { size: count.format(tier.over) }), tier.prices)).join('')}
+    ${(offer.options || []).map(option => rates(sourceText(option.label), option.prices)).join('')}
     <div class="source-links">${links.map(([label, url]) => `<a target="_blank" rel="noopener noreferrer" href="${esc(url)}">${esc(label)}</a>`).join('')}</div>`;
   find('offer-dialog').showModal();
 }
@@ -302,6 +355,24 @@ function setUsageFields(usage) {
   for (const [key, value] of Object.entries(usage)) form.elements[key].value = value;
   form.elements.write.setCustomValidity('');
 }
+
+function renderLoadError() {
+  find('result').textContent = t('loadFailed');
+  find('hero-facts').textContent = t('loadFailed');
+  find('quote-table').innerHTML = `<tr><td class="blank" colspan="8">${esc(t('retry'))}</td></tr>`;
+}
+
+find('language').addEventListener('change', event => {
+  languagePreference = event.target.value;
+  try {
+    if (languagePreference === 'auto') localStorage.removeItem(languageKey);
+    else localStorage.setItem(languageKey, languagePreference);
+  } catch {
+    // The current selection is available even if the browser blocks storage.
+  }
+  renderLanguage();
+});
+window.addEventListener('languagechange', renderLanguage);
 
 document.addEventListener('click', ({ target }) => {
   const button = target.closest('button');
@@ -350,7 +421,7 @@ find('estimate-form').addEventListener('submit', event => {
   const form = event.currentTarget;
   const usage = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, Number(value)]));
   if (usage.read + usage.write > 100) {
-    form.elements.write.setCustomValidity('缓存命中与写入比例之和不能超过 100%。');
+    form.elements.write.setCustomValidity(t('invalidUsage'));
     form.elements.write.reportValidity();
     return;
   }
@@ -358,6 +429,7 @@ find('estimate-form').addEventListener('submit', event => {
   updateFilters({ usage });
 });
 
+renderLanguage();
 try {
   const response = await fetch('prices.json', { cache: 'no-cache' });
   if (!response.ok) throw new Error(`Pricing HTTP ${response.status}`);
@@ -369,9 +441,10 @@ try {
       titles.set(offer.model, offer.name);
       if (vendor.kind === 'official') officialNames.add(offer.model);
     }
+    const localizedNames = languages.map(language => translateSource(language, vendor.name));
     return {
       ...offer, index, vendor, special: accessibleQuote(offer),
-      search: [offer.name, offer.id, offer.model, offer.provider, vendor.name].join(' ').toLowerCase(),
+      search: [offer.name, offer.id, offer.model, offer.provider, ...localizedNames].join(' ').toLowerCase(),
     };
   });
   for (const offer of offers) {
@@ -388,6 +461,6 @@ try {
   render();
 } catch (error) {
   console.error(error);
-  find('result').textContent = '暂时无法读取报价';
-  find('quote-table').innerHTML = '<tr><td class="blank" colspan="8">请刷新页面重试</td></tr>';
+  loadFailed = true;
+  renderLoadError();
 }

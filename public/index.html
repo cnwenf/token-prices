@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="在同一张表里比较大模型 API 的输入、输出、缓存命中与写入报价。覆盖国内外云厂商、原厂和聚合平台。">
+  <meta name="description" data-i18n-content="description" content="在同一张表里比较大模型 API 的输入、输出、缓存命中与写入报价。覆盖国内外云厂商、原厂和聚合平台。">
   <meta name="theme-color" content="#182127">
-  <title>模型价签 · 大模型 API 报价对比</title>
+  <title data-i18n="title">模型价签 · 大模型 API 报价对比</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.mjs"></script>
@@ -13,14 +13,26 @@
 <body>
   <header class="masthead">
     <div class="wrap mast-inner">
-      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>模型价签</a>
-      <nav aria-label="主导航">
-        <a class="current" href="#prices">报价表</a>
-        <button class="nav-button" id="sources-open" type="button">数据来源</button>
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span data-i18n="brand">模型价签</span></a>
+      <nav aria-label="主导航" data-i18n-aria="navigation">
+        <a class="current" href="#prices" data-i18n="quotes">报价表</a>
+        <button class="nav-button" id="sources-open" type="button" data-i18n="sources">数据来源</button>
       </nav>
-      <div class="mast-currency" role="group" aria-label="显示币种">
-        <button data-currency="CNY" type="button" aria-pressed="true">CNY<span> ¥</span></button>
-        <button data-currency="USD" type="button" aria-pressed="false">USD<span> $</span></button>
+      <div class="mast-settings">
+        <div class="mast-currency" role="group" aria-label="显示币种" data-i18n-aria="currency">
+          <button data-currency="CNY" type="button" aria-pressed="true">CNY<span> ¥</span></button>
+          <button data-currency="USD" type="button" aria-pressed="false">USD<span> $</span></button>
+        </div>
+        <label class="language-select">
+          <span class="language-icon" aria-hidden="true"></span>
+          <span class="sr-only" data-i18n="language">显示语言</span>
+          <select id="language">
+            <option value="auto" data-i18n="auto">自动</option>
+            <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+            <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+            <option value="en" lang="en">English</option>
+          </select>
+        </label>
       </div>
     </div>
   </header>
@@ -28,112 +40,112 @@
     <section class="hero" aria-labelledby="headline">
       <div class="wrap hero-grid">
         <div class="hero-content">
-          <p class="hero-kicker">大模型 API 报价对比</p>
-          <h1 id="headline">同一模型，<br>哪家更便宜？</h1>
-          <p class="hero-copy">把原厂、国内外云平台的输入、输出和缓存费用放在一张表里，按你的用量直接比价。</p>
-          <div class="hero-facts" id="hero-facts" aria-label="报价覆盖范围">正在读取报价</div>
+          <p class="hero-kicker" data-i18n="kicker">大模型 API 报价对比</p>
+          <h1 id="headline"><span data-i18n="headlineStart">同一模型，</span> <br><span data-i18n="headlineEnd">哪家更便宜？</span></h1>
+          <p class="hero-copy" data-i18n="heroCopy">把原厂、国内外云平台的输入、输出和缓存费用放在一张表里，按你的用量直接比价。</p>
+          <div class="hero-facts" id="hero-facts" aria-label="报价覆盖范围" data-i18n-aria="coverage" data-i18n="loading">正在读取报价</div>
         </div>
         <section class="spread" aria-labelledby="spread-heading">
           <div class="spread-top">
             <div>
-              <p class="spread-label">同模型价差 <span></span></p>
-              <h2 id="spread-heading">报价样本</h2>
+              <p class="spread-label"><span data-i18n="spread">同模型价差</span> <span></span></p>
+              <h2 id="spread-heading" data-i18n="sampleHeading">报价样本</h2>
             </div>
-            <button id="spread-open" class="spread-action" type="button" disabled>查看全部报价</button>
+            <button id="spread-open" class="spread-action" type="button" disabled data-i18n="viewAll">查看全部报价</button>
           </div>
-          <div id="spread-bars" class="spread-bars" aria-label="厂商报价比较"></div>
-          <div class="spread-foot" id="spread-foot">按示例用量估算</div>
+          <div id="spread-bars" class="spread-bars" aria-label="厂商报价比较" data-i18n-aria="chart"></div>
+          <div class="spread-foot" id="spread-foot" data-i18n="sampleEstimate">按示例用量估算</div>
         </section>
       </div>
     </section>
     <section class="wrap directory" id="prices" aria-labelledby="catalog-heading">
       <div class="directory-title">
         <div>
-          <h2 id="catalog-heading">模型报价</h2>
-          <p>每百万 Token · 公开按量价格</p>
+          <h2 id="catalog-heading" data-i18n="catalog">模型报价</h2>
+          <p data-i18n="unit">每百万 Token · 公开按量价格</p>
         </div>
-        <button id="estimate-open" type="button" class="soft-button"><span class="calc-icon" aria-hidden="true"></span>用量计算</button>
+        <button id="estimate-open" type="button" class="soft-button"><span class="calc-icon" aria-hidden="true"></span><span data-i18n="calculator">用量计算</span></button>
       </div>
       <div class="filter-line">
-        <div class="scope" role="group" aria-label="厂商范围">
-          <button class="scope-button active" data-scope="all" type="button" aria-pressed="true">全部平台</button>
-          <button class="scope-button" data-scope="cn" type="button" aria-pressed="false">中国区</button>
-          <button class="scope-button" data-scope="intl" type="button" aria-pressed="false">海外及国际站</button>
-          <button class="scope-button" data-scope="official" type="button" aria-pressed="false">模型原厂</button>
+        <div class="scope" role="group" aria-label="厂商范围" data-i18n-aria="providerScope">
+          <button class="scope-button active" data-scope="all" type="button" aria-pressed="true" data-i18n="allPlatforms">全部平台</button>
+          <button class="scope-button" data-scope="cn" type="button" aria-pressed="false" data-i18n="china">中国区</button>
+          <button class="scope-button" data-scope="intl" type="button" aria-pressed="false" data-i18n="international">海外及国际站</button>
+          <button class="scope-button" data-scope="official" type="button" aria-pressed="false" data-i18n="officialPlatforms">模型原厂</button>
         </div>
         <label class="provider-select">
-          <span class="sr-only">筛选厂商</span>
-          <select id="provider"><option value="">全部厂商</option></select>
+          <span class="sr-only" data-i18n="filterProviders">筛选厂商</span>
+          <select id="provider"><option value="" data-i18n="allProviders">全部厂商</option></select>
         </label>
       </div>
       <div class="query-line">
         <label class="search">
-          <span class="search-icon" aria-hidden="true"></span><span class="sr-only">搜索模型或厂商</span>
-          <input id="search" type="search" autocomplete="off" placeholder="搜索模型、厂商或 API ID">
+          <span class="search-icon" aria-hidden="true"></span><span class="sr-only" data-i18n="searchLabel">搜索模型或厂商</span>
+          <input id="search" type="search" autocomplete="off" placeholder="搜索模型、厂商或 API ID" data-i18n-placeholder="searchPlaceholder">
         </label>
-        <div id="shortcuts" class="shortcuts" aria-label="常用模型"></div>
+        <div id="shortcuts" class="shortcuts" aria-label="常用模型" data-i18n-aria="popular"></div>
       </div>
       <div class="result-line">
-        <p id="result" role="status" aria-live="polite">正在载入报价…</p>
+        <p id="result" role="status" aria-live="polite" data-i18n="loading">正在载入报价…</p>
         <div class="result-actions">
-          <label class="check"><input id="special" type="checkbox">含免费及特殊端点</label>
-          <button class="text-button" id="reset" type="button" hidden>清除筛选</button>
+          <label class="check"><input id="special" type="checkbox"><span data-i18n="includeSpecial">含免费及特殊端点</span></label>
+          <button class="text-button" id="reset" type="button" hidden data-i18n="resetFilters">清除筛选</button>
         </div>
       </div>
-      <div class="table-frame" tabindex="0" role="region" aria-label="可横向滚动的模型报价表">
+      <div class="table-frame" tabindex="0" role="region" aria-label="可横向滚动的模型报价表" data-i18n-aria="scrollableTable">
         <table aria-describedby="result table-notes">
           <colgroup><col class="col-model"><col class="col-provider"><col><col><col><col><col class="col-total"><col class="col-source"></colgroup>
           <thead>
             <tr>
-              <th scope="col">模型</th><th scope="col">厂商</th>
-              <th scope="col" class="number"><button type="button" data-sort="input">输入</button></th>
-              <th scope="col" class="number"><button type="button" data-sort="output">输出</button></th>
-              <th scope="col" class="number"><button type="button" data-sort="read">缓存命中</button></th>
-              <th scope="col" class="number"><button type="button" data-sort="write">缓存写入</button></th>
-              <th scope="col" class="number total-cell"><button type="button" data-sort="total">估算合计</button></th>
-              <th scope="col">来源</th>
+              <th scope="col" data-i18n="model">模型</th><th scope="col" data-i18n="provider">厂商</th>
+              <th scope="col" class="number"><button type="button" data-sort="input" data-i18n="input">输入</button></th>
+              <th scope="col" class="number"><button type="button" data-sort="output" data-i18n="output">输出</button></th>
+              <th scope="col" class="number"><button type="button" data-sort="read" data-i18n="read">缓存命中</button></th>
+              <th scope="col" class="number"><button type="button" data-sort="write" data-i18n="write">缓存写入</button></th>
+              <th scope="col" class="number total-cell"><button type="button" data-sort="total" data-i18n="total">估算合计</button></th>
+              <th scope="col" data-i18n="source">来源</th>
             </tr>
           </thead>
-          <tbody id="quote-table"><tr><td colspan="8" class="blank">正在读取公开报价…</td></tr></tbody>
+          <tbody id="quote-table"><tr><td colspan="8" class="blank" data-i18n="loading">正在读取公开报价…</td></tr></tbody>
         </table>
       </div>
       <div class="table-footer">
-        <p id="table-notes">— 表示来源未提供该项价格。点击模型展开各厂商报价。</p>
-        <div id="pager" class="pager" aria-label="报价分页"></div>
+        <p id="table-notes" data-i18n="tableHint">— 表示来源未提供该项价格。点击模型展开各厂商报价。</p>
+        <div id="pager" class="pager" aria-label="报价分页" data-i18n-aria="pagination"></div>
       </div>
     </section>
   </main>
   <footer class="footer">
     <div class="wrap footer-inner">
-      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>模型价签</a>
-      <p id="updated">报价每日更新</p>
-      <a href="https://github.com/cnwenf/token-bijia" target="_blank" rel="noopener noreferrer">项目源码</a>
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span data-i18n="brand">模型价签</span></a>
+      <p id="updated" data-i18n="updatedDaily">报价每日更新</p>
+      <a href="https://github.com/cnwenf/token-bijia" target="_blank" rel="noopener noreferrer" data-i18n="projectSource">项目源码</a>
     </div>
   </footer>
-  <dialog id="estimate-dialog">
+  <dialog id="estimate-dialog" aria-labelledby="estimate-title">
     <form id="estimate-form">
-      <div class="dialog-top"><h2>按用量估算</h2><button type="button" data-close aria-label="关闭">×</button></div>
-      <p>缓存命中与写入都从输入 Token 中分配。报价缺少所需费率时，合计显示为「—」。</p>
+      <div class="dialog-top"><h2 id="estimate-title" data-i18n="estimateTitle">按用量估算</h2><button type="button" data-close aria-label="关闭" data-i18n-aria="close">×</button></div>
+      <p data-i18n="estimateHint">缓存命中与写入都从输入 Token 中分配。报价缺少所需费率时，合计显示为「—」。</p>
       <div class="usage-fields">
-        <label>总输入（百万 Token）<input name="input" type="number" min="0" step="any" required></label>
-        <label>输出（百万 Token）<input name="output" type="number" min="0" step="any" required></label>
-        <label>缓存命中（输入占比 %）<input name="read" type="number" min="0" max="100" step="any" required></label>
-        <label>缓存写入（输入占比 %）<input name="write" type="number" min="0" max="100" step="any" required></label>
+        <label><span data-i18n="usageInput">总输入（百万 Token）</span><input name="input" type="number" min="0" step="any" required></label>
+        <label><span data-i18n="usageOutput">输出（百万 Token）</span><input name="output" type="number" min="0" step="any" required></label>
+        <label><span data-i18n="usageRead">缓存命中（输入占比 %）</span><input name="read" type="number" min="0" max="100" step="any" required></label>
+        <label><span data-i18n="usageWrite">缓存写入（输入占比 %）</span><input name="write" type="number" min="0" max="100" step="any" required></label>
       </div>
-      <div class="dialog-actions"><button type="button" id="usage-reset" class="soft-button">恢复默认</button><button type="submit" class="primary-button">应用用量</button></div>
+      <div class="dialog-actions"><button type="button" id="usage-reset" class="soft-button" data-i18n="usageReset">恢复默认</button><button type="submit" class="primary-button" data-i18n="usageApply">应用用量</button></div>
     </form>
   </dialog>
-  <dialog id="sources-dialog">
-    <div class="dialog-top"><h2>数据来源与口径</h2><button type="button" data-close aria-label="关闭">×</button></div>
+  <dialog id="sources-dialog" aria-labelledby="sources-title">
+    <div class="dialog-top"><h2 id="sources-title" data-i18n="sourcesTitle">数据来源与口径</h2><button type="button" data-close aria-label="关闭" data-i18n-aria="close">×</button></div>
     <div id="sources-content"></div>
     <div class="method">
-      <p>标准报价为来源的基础文本 Token 费率。模型按原始 ID 或来源声明的标准模型 ID 归组。云平台的地域、限速、量化和峰谷时段可能不同。</p>
-      <p>估算使用表内基础费率。长上下文按单次请求的长度分档，展开报价说明可以查看；估算不含缓存存储、工具调用、流量、税费或订阅套餐。</p>
-      <p>「模型原厂」指模型开发者自己的 API 平台，可能同时托管其他模型。厂商和费率的最终口径以对应来源为准。</p>
+      <p data-i18n="sourceMethod">标准报价为来源的基础文本 Token 费率。模型按原始 ID 或来源声明的标准模型 ID 归组。云平台的地域、限速、量化和峰谷时段可能不同。</p>
+      <p data-i18n="estimateMethod">估算使用表内基础费率。长上下文按单次请求的长度分档，展开报价说明可以查看；估算不含缓存存储、工具调用、流量、税费或订阅套餐。</p>
+      <p data-i18n="officialMethod">「模型原厂」指模型开发者自己的 API 平台，可能同时托管其他模型。厂商和费率的最终口径以对应来源为准。</p>
     </div>
   </dialog>
-  <dialog id="offer-dialog">
-    <div class="dialog-top"><h2 id="offer-title">报价来源</h2><button type="button" data-close aria-label="关闭">×</button></div>
+  <dialog id="offer-dialog" aria-labelledby="offer-title">
+    <div class="dialog-top"><h2 id="offer-title" data-i18n="quoteSource">报价来源</h2><button type="button" data-close aria-label="关闭" data-i18n-aria="close">×</button></div>
     <div id="offer-content"></div>
   </dialog>
 </body>

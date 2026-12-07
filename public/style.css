@@ -1,5 +1,8 @@
 @font-face{font-family:Price Sans;src:url(fonts/noto-sc-ui.woff2) format("woff2");font-weight:400 700;font-display:swap}
+@font-face{font-family:Price Sans TC;src:url(fonts/noto-tc-ui.woff2) format("woff2");font-weight:400 700;font-display:swap}
 :root{color-scheme:light;--paper:#f8f9f7;--white:#fff;--line:#dce2dd;--ink:#192521;--secondary:#46544d;--muted:#596760;--accent:#236349;--accent-soft:#eaf3ec;--dark:#172620;--light-text:#eaf3ed;--mint:#92d5a8;--radius:8px;--sans:"Price Sans","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;--mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+:root:lang(zh-Hant){--sans:"Price Sans TC","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+:root:lang(en){--sans:system-ui,sans-serif}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;line-break:strict}
 body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.6 var(--sans)}
@@ -23,13 +26,22 @@ h1,h2,p{margin:0}
 .mast-inner nav a,.mast-inner nav button{display:flex;align-items:center;padding-inline:4px;color:var(--muted);border-bottom:2px solid transparent}
 .mast-inner nav .current{border-color:var(--accent);color:var(--ink);font-weight:600}
 .mast-inner nav button:hover,.text-button:hover,.footer a:hover{color:var(--accent)}
-.mast-currency{margin-left:auto;display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:var(--radius);font:500 13px/1.4 var(--mono)}
+.mast-settings{display:flex;align-items:center;gap:12px;margin-left:auto}
+.mast-currency{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:var(--radius);font:500 13px/1.4 var(--mono)}
+.language-select{position:relative;display:flex;align-items:center}
+.language-select select{width:auto;min-height:36px;padding:4px 24px 4px 32px;background:transparent}
+.language-select::after{content:"";width:5px;height:5px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg);position:absolute;right:12px;top:13px;pointer-events:none}
+.language-icon{width:14px;height:14px;border:1.5px solid var(--muted);border-radius:50%;position:absolute;left:11px;pointer-events:none}
+.language-icon::before,.language-icon::after{content:"";position:absolute}
+.language-icon::before{inset:-1px 3px;border-inline:1px solid var(--muted);border-radius:50%}
+.language-icon::after{inset:5px 0 auto;border-top:1px solid var(--muted)}
 .mast-currency button{border-radius:4px;padding:4px 8px;color:var(--muted)}
 .mast-currency button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);font-weight:700}
 .hero{background:var(--dark);color:var(--light-text)}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:64px;padding-block:48px}
 .hero-kicker{font-size:14px;font-weight:600;color:var(--mint);margin-bottom:16px}
 .hero h1{font-weight:700;font-size:clamp(44px,5.15vw,76px);line-height:1.11;letter-spacing:-.025em;color:#f7faf6}
+.hero h1:lang(en){font-size:clamp(40px,4.5vw,68px);text-wrap:balance}
 .hero-copy{color:#c3d0c7;margin-top:20px;max-width:392px}
 .hero-facts{margin-top:28px;padding-top:16px;border-top:1px solid #405047;display:flex;gap:24px;color:#bdcbc1;font-size:13px;flex-wrap:wrap}
 .hero-facts strong{color:#f4f8f2;font:600 15px var(--mono);margin-right:4px}
@@ -178,6 +190,24 @@ dialog p{font-size:14px;color:var(--secondary)}
   .bar-row strong{font-size:13px}
   .result-line{flex-wrap:wrap;gap:4px}
   .footer-inner{gap:8px}
+}
+@media(max-width:560px){
+  .mast-inner{height:auto;min-height:60px;flex-wrap:wrap;gap:0 4px;padding-block:8px 0}
+  .mast-inner .brand{font-size:16px;gap:8px}
+  .mast-inner nav{order:1;width:100%;height:32px}
+  .mast-inner nav a{display:flex}
+  .mast-settings{gap:4px}
+  .mast-currency button{padding-inline:4px}
+  .mast-currency span{display:none}
+  .language-select select{padding-left:20px;padding-right:18px;font-size:13px}
+  .language-icon{left:5px;width:12px;height:12px}
+  .language-icon::before{inset:-1px 2px}
+  .language-icon::after{inset:4px 0 auto}
+  .language-select::after{right:7px}
+}
+@media(max-width:760px){
+  .hero h1:lang(en){font-size:clamp(32px,7vw,56px)}
+  .hero h1:lang(zh) span{display:inline-block}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media(max-width:760px){
