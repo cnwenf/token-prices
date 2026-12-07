@@ -1,0 +1,26 @@
+# 模型价签
+
+比较同一大模型在原厂、中国区平台和海外平台的公开 API 费率。输入、输出、缓存命中与缓存写入按每百万 Token 展示，可用人民币或美元查看，也可按实际用量估算。
+
+- 公网网站 · https://cnwenf.github.io/token-bijia/
+- 定时任务 · 每天北京时间 04:17 由 GitHub Actions 拉取价格、保存快照并发布到 GitHub Pages。也可手动运行 **Refresh prices and publish**。
+- 报价来源 · [Models.dev](https://models.dev/) 提供美元价格目录。[DeepSeek 官方中文价目表](https://api-docs.deepseek.com/zh-cn/quick_start/pricing) 提供人民币峰谷费率。[Frankfurter](https://frankfurter.dev/) 提供 USD/CNY 参考汇率。每条报价附厂商入口、来源和最后获取时间。
+- 数据更新 · 主目录拉取或校验失败时继续提供已发布快照。官方补充来源或汇率临时失败时沿用上次成功数据，并在站内标明状态。快照超过 36 小时也会显示提示。
+- 比价口径 · 只归并来源明确标为同一模型的报价，区分已知模型版本和厂商端点。默认隐藏免费及 Spot、Flex 等特殊端点。合计采用基础费率，单次请求的长上下文门槛、地区、峰谷时段等条件请看报价详情。
+- 设计指引 · [Unslop by Damir Sokolovsky](https://github.com/heydamir/unslop)，CC BY 4.0。界面使用自托管的 Noto Sans SC 字体子集。
+
+## 本地运行
+
+```sh
+python3 -m http.server 8377 --directory public
+```
+
+访问 http://localhost:8377。
+
+```sh
+python3 scripts/update.py
+node --test tests/pricing.test.mjs
+python3 -m unittest discover -s tests
+```
+
+厂商目录和官方入口维护在 `scripts/providers.json`。数据采集只访问公共目录和文档，无需 API Key。
