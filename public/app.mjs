@@ -1,22 +1,28 @@
-import { amount, estimate, formatPrice, ranked } from './pricing.mjs';
-import { languages, resolveLocale, translate, translateSource } from './i18n.mjs';
+import { amount, estimate, formatPrice, ranked } from './pricing.mjs?v=global';
+import { languages, resolveLocale, rtlLanguages, translate, translateSource } from './i18n.mjs?v=global';
+import { currencyRates, resolveCurrency } from './markets.mjs';
 
 const find = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]));
 const languageKey = 'model-price-tag.language';
+const currencyKey = 'model-price-tag.currency';
+const params = new URLSearchParams(location.search);
+const preferences = () => navigator.languages?.length ? navigator.languages : [navigator.language];
 let languagePreference = 'auto';
+let currencyPreference = params.get('currency') || 'auto';
 try {
   const saved = localStorage.getItem(languageKey);
   if (languages.includes(saved)) languagePreference = saved;
+  if (!params.has('currency')) currencyPreference = localStorage.getItem(currencyKey) || 'auto';
 } catch {
   // Automatic and session-only language selection still work without storage.
 }
 let locale;
 let collator;
 let count;
-let time;
+let time, currencyNames;
 const t = (key, values) => translate(locale, key, values);
 const sourceText = value => translateSource(locale, value);
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="icons.svg#${name}"></use></svg>`;
@@ -25,9 +31,8 @@ const fields = ['input', 'output', 'read', 'write', 'total'];
 const pageSize = 16;
 const modelPositions = new Map();
 const preferredSample = ['deepseek', 'tencent-tokenhub', 'alibaba-cn', 'deepinfra'];
-const params = new URLSearchParams(location.search);
 const state = {
-  currency: params.get('currency') === 'USD' ? 'USD' : 'CNY',
+  currency: 'USD',
   scope: ['cn', 'intl', 'official'].includes(params.get('scope')) ? params.get('scope') : 'all',
   provider: params.get('provider') || '',
   model: params.get('model') || '',
@@ -36,6 +41,8 @@ const state = {
   sort: null, descending: false, page: 1, expanded: new Set(), usage: { ...defaults },
 };
 let snapshot;
+let markets = { zones: {}, currencies: {} };
+let rates = { USD: 1 };
 let offers = [];
 let chartModel;
 let providerOptions = '';
@@ -44,15 +51,20 @@ const titles = new Map();
 
 function renderLanguage() {
   find('language').value = languagePreference;
-  const preferences = navigator.languages?.length ? navigator.languages : [navigator.language];
-  const next = resolveLocale(preferences, languagePreference);
-  if (next === locale) return;
+  const next = resolveLocale(preferences(), languagePreference);
+  if (next === locale) {
+    if (snapshot && !loadFailed) renderCurrencyChange();
+    return;
+  }
   locale = next;
   document.documentElement.lang = locale;
+  document.documentElement.dir = rtlLanguages.has(locale) ? 'rtl' : 'ltr';
   collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
-  count = new Intl.NumberFormat(locale);
+  currencyNames = new Intl.DisplayNames([locale], { type: 'currency' });
+  count = new Intl.NumberFormat(locale, { numberingSystem: 'latn', maximumFractionDigits: 6 });
   time = new Intl.DateTimeFormat(locale, {
     timeZone: 'UTC', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    numberingSystem: 'latn', calendar: 'gregory',
   });
   for (const element of document.querySelectorAll('[data-i18n]')) {
     element.textContent = t(element.dataset.i18n);
@@ -65,20 +77,30 @@ function renderLanguage() {
     }
   }
   if (snapshot && !loadFailed) {
-    summaryStatus();
-    render();
+    renderCurrencyChange();
   } else if (loadFailed) {
     renderLoadError();
   }
 }
 
+function renderCurrencyChange() {
+  const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const automatic = resolveCurrency(zone, preferences(), markets, rates);
+  state.currency = Object.hasOwn(rates, currencyPreference) ? currencyPreference : automatic;
+  const selector = find('currency');
+  selector.replaceChildren(new Option(t('autoCurrency', { currency: automatic }), 'auto'),
+    ...Object.keys(rates).sort().map(code => new Option(`${code} · ${currencyNames.of(code)}`, code)));
+  selector.value = Object.hasOwn(rates, currencyPreference) ? currencyPreference : 'auto';
+  summaryStatus();
+  render();
+}
+
 function price(value, currency = state.currency) {
-  return formatPrice(value, currency);
+  return formatPrice(value, currency, locale);
 }
 
 function valueFor(offer, key) {
-  const rate = snapshot.exchange?.rate;
-  return key === 'total' ? estimate(offer, state.usage, state.currency, rate) : amount(offer, key, state.currency, rate);
+  return key === 'total' ? estimate(offer, state.usage, state.currency, rates) : amount(offer, key, state.currency, rates);
 }
 
 function accessibleQuote(offer) {
@@ -96,7 +118,7 @@ function inScope(provider) {
 function syncUrl() {
   const url = new URL(location.href);
   for (const [key, value] of Object.entries({
-    currency: state.currency === 'USD' ? 'USD' : '',
+    currency: Object.hasOwn(rates, currencyPreference) ? currencyPreference : '',
     scope: state.scope === 'all' ? '' : state.scope,
     provider: state.provider, model: state.model, q: state.query, special: state.special ? '1' : '',
   })) {
@@ -138,9 +160,6 @@ function matchingGroups() {
 }
 
 function renderControls() {
-  for (const button of document.querySelectorAll('[data-currency]')) {
-    button.setAttribute('aria-pressed', String(state.currency === button.dataset.currency));
-  }
   for (const button of document.querySelectorAll('[data-scope]')) {
     const active = state.scope === button.dataset.scope;
     button.setAttribute('aria-pressed', String(active));
@@ -188,7 +207,9 @@ function priceCells(offer, minimal = {}) {
     const value = valueFor(offer, key);
     const classes = ['number', key === 'total' ? 'total-cell' : '', value === null ? 'missing' : ''];
     if (value !== null && minimal[key] === value) classes.push('best-value');
-    return `<td class="${classes.join(' ')}"${value === null ? ` title="${esc(t('missing'))}"` : ''}>${price(value)}</td>`;
+    const display = esc(price(value));
+    const title = value === null ? esc(t('missing')) : display;
+    return `<td class="${classes.join(' ')}" title="${title}"><bdi>${display}</bdi></td>`;
   }).join('');
 }
 
@@ -247,7 +268,7 @@ function renderCatalog() {
        <span>${esc(t('pageStatus', { page: count.format(state.page), last: count.format(last) }))}</span>
        <button type="button" data-page="${state.page + 1}" ${state.page === last ? 'disabled' : ''}>${esc(t('next'))}</button>`
     : '';
-  const currency = t(state.currency === 'CNY' ? 'cny' : 'usd');
+  const currency = state.currency;
   const notes = [t('tableDisplay', { currency, usage: usageText(state.usage) })];
   if (state.sort && state.sort !== 'total') notes.push(t('chosenBy', { field: t(state.sort) }));
   notes.push(t('unavailableRate'));
@@ -267,7 +288,7 @@ function renderChart() {
   find('spread-heading').textContent = titles.get(chartModel) || t('sampleHeading');
   find('spread-open').disabled = !chartModel;
   const ticks = top > 0
-    ? `<div class="bar-axis" aria-hidden="true">${[0, top / 2, top].map(value => `<span>${price(value)}</span>`).join('')}</div>`
+    ? `<div class="bar-axis" aria-hidden="true">${[0, top / 2, top].map(value => `<span>${esc(price(value))}</span>`).join('')}</div>`
     : '';
   find('spread-bars').innerHTML = selected.length ? ticks + selected.map((offer, index) => {
     const total = valueFor(offer, 'total');
@@ -276,7 +297,7 @@ function renderChart() {
     return `<div class="bar-row${index === 0 ? ' best' : ''}"><span class="bar-name">${esc(vendor)}
       ${index === 0 ? `<span class="bar-low">${esc(t('sampleLowest'))}</span>` : ''}</span>
       <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="--fill:${width}%"></span></span>
-      <strong>${price(total)}</strong></div>`;
+      <strong><bdi>${esc(price(total))}</bdi></strong></div>`;
   }).join('') : `<p>${esc(t('noComplete'))}</p>`;
   find('spread-foot').textContent = t('chartUsage', { usage: usageText(state.usage) });
 }
@@ -322,9 +343,13 @@ function summaryStatus() {
     ['statQuotes', offers.length],
   ].map(([label, total]) => `<span><strong>${count.format(total)}</strong> ${esc(t(label))}</span>`).join(' ');
   const fx = snapshot.exchange;
+  const reference = state.currency === 'USD' ? 'CNY' : state.currency;
+  const rate = rates[reference];
   find('sources-content').innerHTML = snapshot.sources.map(source => sourceLine(
     sourceText(source.name), source.url, t(source.state === 'ok' ? 'statusCurrent' : source.checked ? 'statusStale' : 'statusUnavailable')
-  )).join('') + (fx ? `<p class="method">${esc(t('referenceFX', { rate: fx.rate, date: fx.date }))}</p>` : '');
+  )).join('') + (fx && rate
+    ? `<p class="method">${esc(t('referenceFX', { rate: count.format(rate), currency: reference, date: fx.dates?.[reference] || fx.date }))}</p>`
+    : '');
 }
 
 function openOffer(index) {
@@ -332,7 +357,7 @@ function openOffer(index) {
   if (!offer) return;
   find('offer-title').textContent = sourceText(offer.vendor.name) + ' · ' + t('quoteDetails');
   const rates = (label, prices) => `<div class="offer-rates"><strong>${esc(label)}</strong>
-    <p>${fields.slice(0, 4).map(field => `${esc(t(field))} ${price(prices[field], offer.currency)}`).join(' · ')}</p></div>`;
+    <p>${fields.slice(0, 4).map(field => `${esc(t(field))} <bdi>${esc(price(prices[field], offer.currency))}</bdi>`).join(' · ')}</p></div>`;
   const links = [[sourceText(offer.source), offer.sourceUrl], [t('vendorDocs'), offer.vendor.url]]
     .filter(([, url], i) => url?.startsWith('https://') && (i === 0 || url !== offer.sourceUrl));
   const terms = [t('rateUnit', { currency: offer.currency })];
@@ -392,14 +417,23 @@ find('language').addEventListener('change', event => {
   renderLanguage();
 });
 window.addEventListener('languagechange', renderLanguage);
+find('currency').addEventListener('change', event => {
+  currencyPreference = event.target.value;
+  try {
+    if (currencyPreference === 'auto') localStorage.removeItem(currencyKey);
+    else localStorage.setItem(currencyKey, currencyPreference);
+  } catch {
+    // Currency selection still works in the current tab.
+  }
+  if (snapshot && !loadFailed) renderCurrencyChange();
+});
 
 document.addEventListener('click', ({ target }) => {
   const button = target.closest('button');
   if (!button) return;
   if ('close' in button.dataset) return button.closest('dialog').close();
   if (!snapshot) return;
-  const { currency, scope, sort, pick, expand, offer, page } = button.dataset;
-  if (currency) updateFilters({ currency });
+  const { scope, sort, pick, expand, offer, page } = button.dataset;
   if (scope) updateFilters({ scope, provider: '', model: '', expanded: new Set() });
   if (sort) updateFilters({ sort, descending: state.sort === sort && !state.descending });
   if (pick) pickModel(pick, false);
@@ -455,22 +489,37 @@ find('estimate-form').addEventListener('submit', event => {
   updateFilters({ usage });
 });
 
+const languageSelect = find('language');
+for (const lang of languages.slice(3)) {
+  const nativeName = new Intl.DisplayNames([lang], { type: 'language' }).of(lang);
+  const choice = new Option(nativeName, lang);
+  choice.lang = lang;
+  choice.dir = rtlLanguages.has(lang) ? 'rtl' : 'ltr';
+  languageSelect.add(choice);
+}
 renderLanguage();
 try {
-  const response = await fetch('prices.json', { cache: 'no-cache' });
+  const [response, regionData] = await Promise.all([
+    fetch('prices.json', { cache: 'no-cache' }),
+    fetch('regions.json').then(result => result.ok ? result.json() : markets).catch(() => markets),
+  ]);
   if (!response.ok) throw new Error(`Pricing HTTP ${response.status}`);
   snapshot = await response.json();
+  markets = regionData;
+  rates = currencyRates(snapshot.exchange);
   const officialNames = new Set();
+  const providerSearch = new Map(Object.entries(snapshot.providers).map(([key, vendor]) => [
+    key, [...new Set(languages.map(language => translateSource(language, vendor.name)))].join(' '),
+  ]));
   offers = snapshot.offers.map((offer, index) => {
     const vendor = snapshot.providers[offer.provider];
     if (!titles.has(offer.model) || (vendor.kind === 'official' && !officialNames.has(offer.model))) {
       titles.set(offer.model, offer.name);
       if (vendor.kind === 'official') officialNames.add(offer.model);
     }
-    const localizedNames = languages.map(language => translateSource(language, vendor.name));
     return {
       ...offer, index, vendor, special: accessibleQuote(offer),
-      search: [offer.name, offer.id, offer.model, offer.provider, ...localizedNames].join(' ').toLowerCase(),
+      search: [offer.name, offer.id, offer.model, offer.provider, providerSearch.get(offer.provider)].join(' ').toLowerCase(),
     };
   });
   for (const offer of offers) {
@@ -494,8 +543,7 @@ try {
   if (state.model && titles.has(state.model)) state.expanded.add(state.model);
   else state.model = '';
   find('search').value = state.query;
-  summaryStatus();
-  render();
+  renderCurrencyChange();
 } catch (error) {
   console.error(error);
   loadFailed = true;

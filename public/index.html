@@ -8,8 +8,8 @@
   <link rel="canonical" href="https://cnwenf.github.io/token-prices/">
   <title data-i18n="title">模型价签 · 大模型 API 报价对比</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.mjs"></script>
+  <link rel="stylesheet" href="style.css?v=global">
+  <script type="module" src="app.mjs?v=global"></script>
 </head>
 <body>
   <header class="masthead">
@@ -20,10 +20,11 @@
         <button class="nav-button" id="sources-open" type="button" data-i18n="sources">数据来源</button>
       </nav>
       <div class="mast-settings">
-        <div class="mast-currency" role="group" aria-label="显示币种" data-i18n-aria="currency">
-          <button data-currency="CNY" type="button" aria-pressed="true">CNY<span> ¥</span></button>
-          <button data-currency="USD" type="button" aria-pressed="false">USD<span> $</span></button>
-        </div>
+        <label class="currency-select">
+          <span class="sr-only" data-i18n="currency">显示币种</span>
+          <select id="currency"><option value="auto" data-i18n="auto">自动</option></select>
+          <svg class="icon trailing-icon" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg>
+        </label>
         <label class="language-select">
           <svg class="icon leading-icon" aria-hidden="true"><use href="icons.svg#globe"></use></svg>
           <span class="sr-only" data-i18n="language">显示语言</span>

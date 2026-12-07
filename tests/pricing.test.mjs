@@ -14,6 +14,17 @@ test('conversion preserves zero and treats unpublished rates as unknown', () => 
   assert.equal(amount(usd, 'input', 'CNY', null), null);
 });
 
+test('converts between arbitrary supported currencies through the USD base', () => {
+  const rates = { CNY: 6, JPY: 150, EUR: .8 };
+  assert.equal(amount(cny, 'input', 'JPY', rates), 300);
+  assert.equal(amount(usd, 'input', 'EUR', rates), 1.6);
+  assert.equal(amount(cny, 'read', 'JPY', rates), 0);
+  assert.equal(amount(cny, 'input', 'GBP', rates), null);
+  assert.equal(amount(cny, 'input', 'USD', { CNY: 0 }), null);
+  assert.match(formatPrice(1.25, 'EUR', 'de'), /1,25.*€/);
+  assert.match(formatPrice(.000001, 'JPY', 'ja'), /[1-9]/);
+});
+
 test('estimate allocates each input token to one billing category', () => {
   assert.equal(estimate(usd, { input: 1, output: .25, read: 50, write: 0 }, 'USD', 6), 3.1);
   assert.equal(estimate(usd, { input: 1, output: 0, read: 0, write: 10 }, 'USD', 6), null);

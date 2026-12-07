@@ -1,16 +1,21 @@
-export const languages = ['zh-Hans', 'zh-Hant', 'en'];
+import localized from './locale-copy.mjs';
+
+const coreLanguages = ['zh-Hans', 'zh-Hant', 'en'];
+export const languages = [...coreLanguages, ...Object.keys(localized)];
+export const rtlLanguages = new Set(['ar', 'fa', 'he', 'ur']);
 
 export function resolveLocale(preferences, manual) {
   if (languages.includes(manual)) return manual;
   for (const candidate of preferences) {
     try {
       const { language, script, region } = new Intl.Locale(candidate);
-      if (language === 'en') return 'en';
       if (language === 'zh' || language === 'yue') {
         if (script === 'Hans') return 'zh-Hans';
         if (script === 'Hant' || language === 'yue' || ['TW', 'HK', 'MO'].includes(region)) return 'zh-Hant';
         return 'zh-Hans';
       }
+      const normalized = ['no', 'nn'].includes(language) ? 'nb' : language;
+      if (languages.includes(normalized)) return normalized;
     } catch (error) {
       if (!(error instanceof RangeError || error instanceof TypeError)) throw error;
     }
@@ -28,6 +33,7 @@ const copy = {
   currency: ['显示币种', '顯示幣別', 'Display currency'],
   language: ['显示语言', '顯示語言', 'Display language'],
   auto: ['自动', '自動', 'Auto'],
+  autoCurrency: ['{currency} · 自动', '{currency} · 自動', '{currency} · Auto'],
   headline: ['大模型 API 报价对比', '大模型 API 報價比較', 'Compare AI API prices'],
   heroCopy: ['比较同一模型在各平台的输入、输出和缓存费用，按实际用量估算。', '比較同一模型在各平台的輸入、輸出和快取費率，按實際用量試算。', 'Compare input, output, and cache rates for the same model. Estimate your cost using your own token volumes.'],
   coverage: ['报价覆盖范围', '報價涵蓋範圍', 'Pricing coverage'],
@@ -114,8 +120,6 @@ const copy = {
   previous: ['上一页', '上一頁', 'Previous'],
   next: ['下一页', '下一頁', 'Next'],
   pageStatus: ['第 {page} / {last} 页', '第 {page} / {last} 頁', 'Page {page} of {last}'],
-  cny: ['人民币', '人民幣', 'CNY'],
-  usd: ['美元', '美元', 'USD'],
   chosenBy: ['按{field}选取每组代表报价', '按{field}選取各組代表報價', 'Lead quote per model ranked by {field}'],
   tableDisplay: ['{currency} · 估算用量 {usage}', '{currency} · 試算用量 {usage}', '{currency} · Estimated for {usage}'],
   unavailableRate: ['— 表示费率缺失或无法换算', '— 表示費率缺少或無法換算', 'A dash indicates an unavailable rate or conversion'],
@@ -131,9 +135,9 @@ const copy = {
   statusStale: ['沿用旧值', '沿用舊值', 'Previous values'],
   statusUnavailable: ['暂不可用', '暫無資料', 'Unavailable'],
   referenceFX: [
-    '参考汇率 1 USD = {rate} CNY（{date}）。人民币换算随汇率变化，国内来源的美元折算价以原始厂商口径为准。',
-    '參考匯率 1 USD = {rate} CNY（{date}）。人民幣換算隨匯率變動，中國區來源的美元換算價以供應商公布的基準為準。',
-    'Reference exchange rate 1 USD = {rate} CNY ({date}). Converted prices vary with exchange rates. Check the original provider for its billing currency and rates.',
+    '参考汇率 1 USD = {rate} {currency}（{date}）。实际费用以厂商的结算币种和报价为准。',
+    '參考匯率 1 USD = {rate} {currency}（{date}）。實際費用以供應商的結算幣別和報價為準。',
+    'Reference exchange rate 1 USD = {rate} {currency} ({date}). Check the provider for its billing currency and rates.',
   ],
   quoteDetails: ['报价详情', '報價詳情', 'Quote details'],
   vendorDocs: ['厂商定价或文档', '供應商定價或文件', 'Provider pricing or docs'],
@@ -183,11 +187,15 @@ const sourceCopy = {
 };
 
 export function translate(locale, key, values = {}) {
-  const template = Object.hasOwn(copy, key) ? copy[key][languages.indexOf(locale)] : undefined;
+  const template = Object.hasOwn(copy, key)
+    ? localized[locale]?.[key] ?? copy[key][coreLanguages.indexOf(locale)] ?? copy[key][2]
+    : undefined;
   return template?.replace(/\{(\w+)\}/g, (placeholder, name) => Object.hasOwn(values, name) ? values[name] : placeholder);
 }
 
 export function translateSource(locale, original) {
   if (!Object.hasOwn(sourceCopy, original)) return original;
-  return sourceCopy[original][languages.indexOf(locale) - 1] ?? original;
+  if (locale === 'zh-Hans') return original;
+  if (locale === 'zh-Hant') return sourceCopy[original][0];
+  return localized[locale]?.['source:' + original] ?? sourceCopy[original][1];
 }

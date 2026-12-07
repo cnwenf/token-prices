@@ -4,14 +4,18 @@ import assert from 'node:assert/strict';
 import { languages, resolveLocale, translate, translateSource } from '../public/i18n.mjs';
 
 test('uses the first supported browser language and respects Chinese script and region', () => {
-  assert.equal(resolveLocale(['fr-FR', 'zh-HK', 'en']), 'zh-Hant');
+  assert.equal(resolveLocale(['fr-FR', 'zh-HK', 'en']), 'fr');
+  assert.equal(resolveLocale(['xx-AA', 'zh-HK', 'en']), 'zh-Hant');
   assert.equal(resolveLocale(['zh-TW', 'zh-CN']), 'zh-Hant');
   assert.equal(resolveLocale(['zh-Hans-SG']), 'zh-Hans');
   assert.equal(resolveLocale(['zh-Hans-HK']), 'zh-Hans');
   assert.equal(resolveLocale(['zh-Hant-CN']), 'zh-Hant');
   assert.equal(resolveLocale(['zh-CN']), 'zh-Hans');
   assert.equal(resolveLocale(['en-GB', 'zh-TW']), 'en');
-  assert.equal(resolveLocale(['de-DE', 'ja-JP']), 'en');
+  assert.equal(resolveLocale(['de-DE', 'ja-JP']), 'de');
+  assert.equal(resolveLocale(['ja-JP']), 'ja');
+  assert.equal(resolveLocale(['ar-SA']), 'ar');
+  assert.equal(resolveLocale(['no-NO']), 'nb');
   assert.equal(resolveLocale([]), 'en');
 });
 
@@ -46,6 +50,7 @@ test('all marked HTML labels have a translation in every supported locale', () =
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   const keys = [...html.matchAll(/\bdata-i18n(?:-[\w-]+)?="(\w+)"/g)].map(match => match[1]);
   assert.ok(keys.length >= 60);
+  assert.ok(languages.length >= 30);
   for (const locale of languages) {
     for (const key of keys) assert.ok(translate(locale, key), `${locale} ${key}`);
   }

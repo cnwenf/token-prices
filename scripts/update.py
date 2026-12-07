@@ -16,7 +16,7 @@ CATALOG_URL = "https://models.dev/api.json"
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 OPENROUTER_WEEK_URL = "https://openrouter.ai/api/frontend/v1/rankings/models?view=week"
 DEEPSEEK_URL = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing"
-FX_URL = "https://api.frankfurter.dev/v2/rate/USD/CNY"
+FX_URL = "https://api.frankfurter.dev/v2/rates?base=USD"
 ROOT = Path(__file__).resolve().parents[1]
 PRICING_FIELDS = {
     "input": "input", "output": "output", "read": "cache_read", "write": "cache_write",
@@ -50,6 +50,28 @@ def regular_prices(cost):
 
 def safe_url(value):
     return value if isinstance(value, str) and value.startswith("https://") else None
+
+
+def build_exchange(rows, currencies, today):
+    rates = {"USD": 1}
+    dates = {}
+    for row in rows:
+        code, rate = row.get("quote"), number(row.get("rate"))
+        if code not in currencies or row.get("base") != "USD" or not rate:
+            continue
+        try:
+            date = dt.date.fromisoformat(row.get("date", ""))
+        except (ValueError, TypeError):
+            continue
+        if not today - dt.timedelta(days=10) <= date <= today:
+            continue
+        published = date.isoformat()
+        if published >= dates.get(code, ""):
+            rates[code] = rate
+            dates[code] = published
+    if not dates:
+        raise ValueError("No recent fiat exchange rates")
+    return {"rates": rates, "dates": dates, "rate": rates.get("CNY"), "date": max(dates.values()), "url": FX_URL}
 
 
 def canonical(provider, model, aliases):
@@ -287,6 +309,7 @@ def main():
     output = ROOT / "public/prices.json"
     previous = json.loads(output.read_text(encoding="utf-8")) if output.exists() else {}
     config = json.loads((ROOT / "scripts/providers.json").read_text(encoding="utf-8"))
+    regions = json.loads((ROOT / "public/regions.json").read_text(encoding="utf-8"))
     now = dt.datetime.now(dt.timezone.utc)
     today = now.isoformat(timespec="seconds")
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
@@ -307,12 +330,11 @@ def main():
         states.append({"name": "DeepSeek 官方", "url": DEEPSEEK_URL, "state": "ok" if quotes else "stale",
                        "checked": max(official, default=None)})
         try:
-            fx = json.loads(fx_task.result())
-            if fx.get("base") != "USD" or fx.get("quote") != "CNY" or not number(fx.get("rate")):
-                raise ValueError("invalid USD/CNY rate")
-            exchange = {"rate": fx["rate"], "date": fx["date"], "url": FX_URL}
+            exchange = build_exchange(json.loads(fx_task.result()), set(regions["currencies"].values()), now.date())
+            if len(exchange["rates"]) < 100 or "CNY" not in exchange["rates"]:
+                raise ValueError("Incomplete global exchange-rate response")
             fx_state = "ok"
-        except (RuntimeError, ValueError, KeyError) as error:
+        except (RuntimeError, ValueError, KeyError, TypeError, AttributeError) as error:
             print(f"Frankfurter: {error}", file=sys.stderr)
             exchange = previous.get("exchange")
             fx_state = "stale"

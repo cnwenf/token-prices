@@ -82,6 +82,13 @@ jobs:
               f"Refreshed at {snapshot['updated']} with {len(snapshot['offers']):,} quotes.",
               f"Verified the ordering for {len(order)} quoted models using data through {snapshot['modelOrderThrough']}.",
           ]
+          exchange = snapshot.get("exchange") or {}
+          rates = exchange.get("rates", {})
+          fx_source = next((source for source in snapshot["sources"] if source["url"] == exchange.get("url")), None)
+          if fx_source and fx_source["state"] == "ok" and (len(rates) < 100 or rates.get("USD") != 1):
+              raise SystemExit("The live exchange-rate snapshot is incomplete.")
+          if rates:
+              summary.append(f"Published display rates for {len(rates)} currencies (latest reference date {exchange['date']}).")
           for source in snapshot["sources"]:
               if source["state"] != "ok":
                   message = f'{source["name"]} did not refresh ({source["state"]}).'
