@@ -19,6 +19,7 @@ let count;
 let time;
 const t = (key, values) => translate(locale, key, values);
 const sourceText = value => translateSource(locale, value);
+const icon = name => `<svg class="icon" aria-hidden="true"><use href="icons.svg#${name}"></use></svg>`;
 const defaults = { input: 1, output: .25, read: 0, write: 0 };
 const fields = ['input', 'output', 'read', 'write', 'total'];
 const pageSize = 16;
@@ -155,11 +156,14 @@ function renderControls() {
     button.classList.toggle('active', active);
   }
   for (const button of document.querySelectorAll('[data-sort]')) {
+    let mark = 'chevrons-up-down';
     if (state.sort === button.dataset.sort) {
       button.parentElement.setAttribute('aria-sort', state.descending ? 'descending' : 'ascending');
+      mark = state.descending ? 'arrow-down' : 'arrow-up';
     } else {
       button.parentElement.removeAttribute('aria-sort');
     }
+    button.querySelector('use').setAttribute('href', 'icons.svg#' + mark);
   }
   for (const button of document.querySelectorAll('[data-pick]')) {
     button.setAttribute('aria-pressed', String(state.model === button.dataset.pick));
@@ -220,7 +224,7 @@ function renderGroup(group) {
     ? t('providerQuotes', { providers: count.format(providers), quotes: count.format(members.length) }) : first.id;
   const header = `<tr class="group${open ? ' expanded' : ''}"><td>
     <button class="model-button" type="button" data-expand="${esc(key)}" aria-expanded="${open}">
-      <span class="toggle" aria-hidden="true">${open ? '−' : '+'}</span>
+      <span class="toggle">${icon(open ? 'minus' : 'plus')}</span>
       <span class="model-text"><span class="model-name" title="${esc(title)}">${esc(title)}</span><span class="sub" title="${esc(caption)}">${esc(caption)}</span></span>
     </button></td>${vendorCell(first, availableVendors, state.descending)}${priceCells(first, minimum)}${sourceCell(first)}</tr>`;
   if (!open) return header;
@@ -271,11 +275,15 @@ function renderChart() {
   const top = Math.max(0, ...selected.map(offer => valueFor(offer, 'total')));
   find('spread-heading').textContent = titles.get(chartModel) || t('sampleHeading');
   find('spread-open').disabled = !chartModel;
-  find('spread-bars').innerHTML = selected.length ? selected.map((offer, index) => {
+  const ticks = top > 0
+    ? `<div class="bar-axis" aria-hidden="true">${[0, top / 2, top].map(value => `<span>${price(value)}</span>`).join('')}</div>`
+    : '';
+  find('spread-bars').innerHTML = selected.length ? ticks + selected.map((offer, index) => {
     const total = valueFor(offer, 'total');
     const width = top ? (100 * total / top).toFixed(2) : 0;
     const vendor = sourceText(offer.provider === 'alibaba-cn' ? '阿里云百炼' : offer.vendor.name);
-    return `<div class="bar-row${index === 0 ? ' best' : ''}"><span>${esc(vendor)}</span>
+    return `<div class="bar-row${index === 0 ? ' best' : ''}"><span class="bar-name">${esc(vendor)}
+      ${index === 0 ? `<span class="bar-low">${esc(t('sampleLowest'))}</span>` : ''}</span>
       <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="--fill:${width}%"></span></span>
       <strong>${price(total)}</strong></div>`;
   }).join('') : `<p>${esc(t('noComplete'))}</p>`;
@@ -314,8 +322,9 @@ function summaryStatus() {
   const stale = Date.now() - Date.parse(snapshot.updated) > 36 * 60 * 60 * 1000;
   const last = time.format(new Date(snapshot.updated));
   const failed = snapshot.sources.some(source => source.state !== 'ok');
-  const update = [stale && t('stale'), t('updated', { date: last }), failed && t('someStale')];
-  find('updated').textContent = update.filter(Boolean).join(' · ');
+  find('updated').textContent = t('updated', { date: last });
+  find('snapshot-alert').hidden = !stale && !failed;
+  find('snapshot-message').textContent = [stale && t('stale'), failed && t('someStale')].filter(Boolean).join(' · ');
   find('hero-facts').innerHTML = [
     ['statProviders', Object.keys(snapshot.providers).length],
     ['statModels', titles.size],
@@ -361,6 +370,25 @@ function renderLoadError() {
   find('hero-facts').textContent = t('loadFailed');
   find('quote-table').innerHTML = `<tr><td class="blank" colspan="8">${esc(t('retry'))}</td></tr>`;
 }
+
+function setMobileNav(open) {
+  find('nav-toggle').setAttribute('aria-expanded', String(open));
+  find('primary-nav').classList.toggle('is-open', open);
+}
+
+find('nav-toggle').addEventListener('click', event => {
+  setMobileNav(event.currentTarget.getAttribute('aria-expanded') !== 'true');
+});
+find('primary-nav').addEventListener('click', event => {
+  if (event.target.closest('a, button')) setMobileNav(false);
+});
+document.addEventListener('keydown', event => {
+  const toggle = find('nav-toggle');
+  if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+    setMobileNav(false);
+    toggle.focus();
+  }
+});
 
 find('language').addEventListener('change', event => {
   languagePreference = event.target.value;
@@ -409,7 +437,14 @@ find('reset').addEventListener('click', () => {
   updateFilters({ query: '', model: '', scope: 'all', provider: '', special: false, sort: null, descending: false, expanded: new Set() });
 });
 find('spread-open').addEventListener('click', () => pickModel(chartModel, true));
-find('sources-open').addEventListener('click', () => find('sources-dialog').showModal());
+find('sources-open').addEventListener('click', () => {
+  const toggle = find('nav-toggle');
+  if (toggle.getAttribute('aria-expanded') === 'true') {
+    setMobileNav(false);
+    toggle.focus();
+  }
+  find('sources-dialog').showModal();
+});
 find('estimate-open').addEventListener('click', () => {
   setUsageFields(state.usage);
   find('estimate-dialog').showModal();

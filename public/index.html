@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" data-i18n-content="description" content="在同一张表里比较大模型 API 的输入、输出、缓存命中与写入报价。覆盖国内外云厂商、原厂和聚合平台。">
-  <meta name="theme-color" content="#182127">
+  <meta name="theme-color" content="#141415">
+  <link rel="canonical" href="https://cnwenf.github.io/token-prices/">
   <title data-i18n="title">模型价签 · 大模型 API 报价对比</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
@@ -13,8 +14,8 @@
 <body>
   <header class="masthead">
     <div class="wrap mast-inner">
-      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span data-i18n="brand">模型价签</span></a>
-      <nav aria-label="主导航" data-i18n-aria="navigation">
+      <a class="brand" href="./"><svg class="icon brand-mark" aria-hidden="true"><use href="icons.svg#chart-no-axes-column"></use></svg><span data-i18n="brand">模型价签</span></a>
+      <nav id="primary-nav" aria-label="主导航" data-i18n-aria="navigation">
         <a class="current" href="#prices" data-i18n="quotes">报价表</a>
         <button class="nav-button" id="sources-open" type="button" data-i18n="sources">数据来源</button>
       </nav>
@@ -24,7 +25,7 @@
           <button data-currency="USD" type="button" aria-pressed="false">USD<span> $</span></button>
         </div>
         <label class="language-select">
-          <span class="language-icon" aria-hidden="true"></span>
+          <svg class="icon leading-icon" aria-hidden="true"><use href="icons.svg#globe"></use></svg>
           <span class="sr-only" data-i18n="language">显示语言</span>
           <select id="language">
             <option value="auto" data-i18n="auto">自动</option>
@@ -32,28 +33,35 @@
             <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
             <option value="en" lang="en">English</option>
           </select>
+          <svg class="icon trailing-icon" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg>
         </label>
       </div>
+      <button id="nav-toggle" class="icon-button" type="button" aria-controls="primary-nav" aria-expanded="false" aria-label="主导航" data-i18n-aria="navigation"><svg class="icon" aria-hidden="true"><use href="icons.svg#menu"></use></svg></button>
     </div>
   </header>
+  <aside id="snapshot-alert" class="status-banner" aria-live="polite" hidden>
+    <div class="wrap">
+      <p id="snapshot-message"></p>
+      <a href="https://github.com/cnwenf/token-prices/actions/workflows/prices.yml" data-i18n="updateHistory">查看更新记录</a>
+    </div>
+  </aside>
   <main>
     <section class="hero" aria-labelledby="headline">
       <div class="wrap hero-grid">
         <div class="hero-content">
-          <p class="hero-kicker" data-i18n="kicker">大模型 API 报价对比</p>
-          <h1 id="headline"><span data-i18n="headlineStart">同一模型，</span> <br><span data-i18n="headlineEnd">哪家更便宜？</span></h1>
-          <p class="hero-copy" data-i18n="heroCopy">把原厂、国内外云平台的输入、输出和缓存费用放在一张表里，按你的用量直接比价。</p>
+          <h1 id="headline" data-i18n="headline">大模型 API 报价对比</h1>
+          <p class="hero-copy" data-i18n="heroCopy">比较同一模型在各平台的输入、输出和缓存费用，按实际用量估算。</p>
           <div class="hero-facts" id="hero-facts" aria-label="报价覆盖范围" data-i18n-aria="coverage" data-i18n="loading">正在读取报价</div>
         </div>
         <section class="spread" aria-labelledby="spread-heading">
           <div class="spread-top">
             <div>
-              <p class="spread-label"><span data-i18n="spread">同模型价差</span> <span></span></p>
+              <p class="spread-label" data-i18n="spread">同模型价差</p>
               <h2 id="spread-heading" data-i18n="sampleHeading">报价样本</h2>
             </div>
-            <button id="spread-open" class="spread-action" type="button" disabled data-i18n="viewAll">查看全部报价</button>
+            <button id="spread-open" class="primary-button spread-action" type="button" disabled data-i18n="viewAll">查看全部报价</button>
           </div>
-          <div id="spread-bars" class="spread-bars" aria-label="厂商报价比较" data-i18n-aria="chart"></div>
+          <div id="spread-bars" class="spread-bars" role="group" aria-label="厂商报价比较" data-i18n-aria="chart"></div>
           <div class="spread-foot" id="spread-foot" data-i18n="sampleEstimate">按示例用量估算</div>
         </section>
       </div>
@@ -62,9 +70,9 @@
       <div class="directory-title">
         <div>
           <h2 id="catalog-heading" data-i18n="catalog">模型报价</h2>
-          <p data-i18n="unit">每百万 Token · 公开按量价格</p>
+          <p class="directory-meta"><span data-i18n="unit">每百万 Token · 公开按量价格</span><span id="updated" data-i18n="updatedDaily">报价每日更新</span></p>
         </div>
-        <button id="estimate-open" type="button" class="soft-button"><span class="calc-icon" aria-hidden="true"></span><span data-i18n="calculator">用量计算</span></button>
+        <button id="estimate-open" type="button" class="soft-button"><svg class="icon" aria-hidden="true"><use href="icons.svg#calculator"></use></svg><span data-i18n="calculator">用量计算</span></button>
       </div>
       <div class="filter-line">
         <div class="scope" role="group" aria-label="厂商范围" data-i18n-aria="providerScope">
@@ -76,11 +84,12 @@
         <label class="provider-select">
           <span class="sr-only" data-i18n="filterProviders">筛选厂商</span>
           <select id="provider"><option value="" data-i18n="allProviders">全部厂商</option></select>
+          <svg class="icon trailing-icon" aria-hidden="true"><use href="icons.svg#chevron-down"></use></svg>
         </label>
       </div>
       <div class="query-line">
         <label class="search">
-          <span class="search-icon" aria-hidden="true"></span><span class="sr-only" data-i18n="searchLabel">搜索模型或厂商</span>
+          <svg class="icon leading-icon" aria-hidden="true"><use href="icons.svg#search"></use></svg><span class="sr-only" data-i18n="searchLabel">搜索模型或厂商</span>
           <input id="search" type="search" autocomplete="off" placeholder="搜索模型、厂商或 API ID" data-i18n-placeholder="searchPlaceholder">
         </label>
         <div id="shortcuts" class="shortcuts" aria-label="常用模型" data-i18n-aria="popular"></div>
@@ -98,11 +107,11 @@
           <thead>
             <tr>
               <th scope="col" data-i18n="model">模型</th><th scope="col" data-i18n="provider">厂商</th>
-              <th scope="col" class="number"><button type="button" data-sort="input" data-i18n="input">输入</button></th>
-              <th scope="col" class="number"><button type="button" data-sort="output" data-i18n="output">输出</button></th>
-              <th scope="col" class="number"><button type="button" data-sort="read" data-i18n="read">缓存命中</button></th>
-              <th scope="col" class="number"><button type="button" data-sort="write" data-i18n="write">缓存写入</button></th>
-              <th scope="col" class="number total-cell"><button type="button" data-sort="total" data-i18n="total">估算合计</button></th>
+              <th scope="col" class="number"><button type="button" data-sort="input"><span data-i18n="input">输入</span><svg class="icon" aria-hidden="true"><use href="icons.svg#chevrons-up-down"></use></svg></button></th>
+              <th scope="col" class="number"><button type="button" data-sort="output"><span data-i18n="output">输出</span><svg class="icon" aria-hidden="true"><use href="icons.svg#chevrons-up-down"></use></svg></button></th>
+              <th scope="col" class="number"><button type="button" data-sort="read"><span data-i18n="read">缓存命中</span><svg class="icon" aria-hidden="true"><use href="icons.svg#chevrons-up-down"></use></svg></button></th>
+              <th scope="col" class="number"><button type="button" data-sort="write"><span data-i18n="write">缓存写入</span><svg class="icon" aria-hidden="true"><use href="icons.svg#chevrons-up-down"></use></svg></button></th>
+              <th scope="col" class="number total-cell"><button type="button" data-sort="total"><span data-i18n="total">估算合计</span><svg class="icon" aria-hidden="true"><use href="icons.svg#chevrons-up-down"></use></svg></button></th>
               <th scope="col" data-i18n="source">来源</th>
             </tr>
           </thead>
@@ -117,14 +126,13 @@
   </main>
   <footer class="footer">
     <div class="wrap footer-inner">
-      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span data-i18n="brand">模型价签</span></a>
-      <p id="updated" data-i18n="updatedDaily">报价每日更新</p>
-      <a href="https://github.com/cnwenf/token-bijia" target="_blank" rel="noopener noreferrer" data-i18n="projectSource">项目源码</a>
+      <a class="brand" href="./"><svg class="icon brand-mark" aria-hidden="true"><use href="icons.svg#chart-no-axes-column"></use></svg><span data-i18n="brand">模型价签</span></a>
+      <a href="https://github.com/cnwenf/token-prices" target="_blank" rel="noopener noreferrer" data-i18n="projectSource">项目源码</a>
     </div>
   </footer>
   <dialog id="estimate-dialog" aria-labelledby="estimate-title">
     <form id="estimate-form">
-      <div class="dialog-top"><h2 id="estimate-title" data-i18n="estimateTitle">按用量估算</h2><button type="button" data-close aria-label="关闭" data-i18n-aria="close">×</button></div>
+      <div class="dialog-top"><h2 id="estimate-title" data-i18n="estimateTitle">按用量估算</h2><button class="icon-button" type="button" data-close aria-label="关闭" data-i18n-aria="close"><svg class="icon" aria-hidden="true"><use href="icons.svg#x"></use></svg></button></div>
       <p data-i18n="estimateHint">缓存命中与写入都从输入 Token 中分配。报价缺少所需费率时，合计显示为「—」。</p>
       <div class="usage-fields">
         <label><span data-i18n="usageInput">总输入（百万 Token）</span><input name="input" type="number" min="0" step="any" required></label>
@@ -136,7 +144,7 @@
     </form>
   </dialog>
   <dialog id="sources-dialog" aria-labelledby="sources-title">
-    <div class="dialog-top"><h2 id="sources-title" data-i18n="sourcesTitle">数据来源与口径</h2><button type="button" data-close aria-label="关闭" data-i18n-aria="close">×</button></div>
+    <div class="dialog-top"><h2 id="sources-title" data-i18n="sourcesTitle">数据来源与口径</h2><button class="icon-button" type="button" data-close aria-label="关闭" data-i18n-aria="close"><svg class="icon" aria-hidden="true"><use href="icons.svg#x"></use></svg></button></div>
     <div id="sources-content"></div>
     <div class="method">
       <p data-i18n="sourceMethod">标准报价为来源的基础文本 Token 费率。模型按原始 ID 或来源声明的标准模型 ID 归组。云平台的地域、限速、量化和峰谷时段可能不同。</p>
@@ -145,7 +153,7 @@
     </div>
   </dialog>
   <dialog id="offer-dialog" aria-labelledby="offer-title">
-    <div class="dialog-top"><h2 id="offer-title" data-i18n="quoteSource">报价来源</h2><button type="button" data-close aria-label="关闭" data-i18n-aria="close">×</button></div>
+    <div class="dialog-top"><h2 id="offer-title" data-i18n="quoteSource">报价来源</h2><button class="icon-button" type="button" data-close aria-label="关闭" data-i18n-aria="close"><svg class="icon" aria-hidden="true"><use href="icons.svg#x"></use></svg></button></div>
     <div id="offer-content"></div>
   </dialog>
 </body>

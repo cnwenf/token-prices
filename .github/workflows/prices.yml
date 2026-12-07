@@ -5,7 +5,7 @@ on:
     - cron: '17 20 * * *'
 
 concurrency:
-  group: token-bijia-pages
+  group: token-prices-pages
   cancel-in-progress: false
 
 jobs:
@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 12
     permissions:
       contents: write
+    outputs:
+      snapshot_sha256: ${{ steps.snapshot.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,6 +26,9 @@ jobs:
           python3 -m unittest discover -s tests
       - name: Pull today’s prices
         run: python3 scripts/update.py
+      - name: Fingerprint the refreshed snapshot
+        id: snapshot
+        run: echo "sha256=$(sha256sum public/prices.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Save the refreshed snapshot
         run: |
           git config user.name "github-actions[bot]"
@@ -51,3 +56,40 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify the live pricing snapshot
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          SNAPSHOT_SHA256: ${{ needs.refresh.outputs.snapshot_sha256 }}
+        run: |
+          snapshot_path=$(mktemp)
+          trap 'rm -f "$snapshot_path"' EXIT
+          for attempt in 1 2 3 4 5 6; do
+            url="${PAGE_URL%/}/prices.json?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$attempt"
+            if curl -fsSL --max-time 12 "$url" -o "$snapshot_path" &&
+               test "$(sha256sum "$snapshot_path" | cut -d ' ' -f 1)" = "$SNAPSHOT_SHA256"; then
+              python3 - "$snapshot_path" <<'PY'
+          import json
+          import os
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as file:
+              snapshot = json.load(file)
+          summary = [
+              "The live pricing snapshot matches this workflow's output.",
+              f"Refreshed at {snapshot['updated']} with {len(snapshot['offers']):,} quotes.",
+          ]
+          for source in snapshot["sources"]:
+              if source["state"] != "ok":
+                  message = f'{source["name"]} did not refresh ({source["state"]}).'
+                  print(f"::warning::{message}")
+                  summary.append(message)
+          print("\n".join(summary))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as file:
+              file.write("\n\n".join(summary) + "\n")
+          PY
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The live pricing snapshot did not match this workflow's output."
+          exit 1
