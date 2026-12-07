@@ -52,7 +52,7 @@ function renderLanguage() {
   collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
   count = new Intl.NumberFormat(locale);
   time = new Intl.DateTimeFormat(locale, {
-    timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    timeZone: 'UTC', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   });
   for (const element of document.querySelectorAll('[data-i18n]')) {
     element.textContent = t(element.dataset.i18n);
