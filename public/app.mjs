@@ -23,16 +23,7 @@ const icon = name => `<svg class="icon" aria-hidden="true"><use href="icons.svg#
 const defaults = { input: 1, output: .25, read: 0, write: 0 };
 const fields = ['input', 'output', 'read', 'write', 'total'];
 const pageSize = 16;
-const featured = [
-  ['deepseek/deepseek-v4.1-flash-1017', 'DeepSeek V4.1 Flash 1017', 'DeepSeek'],
-  ['moonshotai/kimi-k3.1-pro', 'Kimi K3.1 Pro', 'Kimi'],
-  ['anthropic/claude-sonnet-4-6', 'Claude Sonnet 4.6', 'Claude'],
-  ['openai/gpt-5.5', 'GPT-5.5', 'GPT'],
-  ['zhipuai/glm-5.3', 'GLM-5.3', 'GLM'],
-  ['google/gemini-3.1-pro-preview', 'Gemini 3.1 Pro Preview', 'Gemini'],
-  ['alibaba/qwen4-max', 'Qwen4 Max', 'Qwen'],
-];
-const featuredIndex = new Map(featured.map(([key], index) => [key, index]));
+const modelPositions = new Map();
 const preferredSample = ['deepseek', 'tencent-tokenhub', 'alibaba-cn', 'deepinfra'];
 const params = new URLSearchParams(location.search);
 const state = {
@@ -138,7 +129,7 @@ function matchingGroups() {
     });
   }
   out.sort((a, b) => (
-    (featuredIndex.get(a.key) ?? 999) - (featuredIndex.get(b.key) ?? 999)
+    (modelPositions.get(a.key) ?? Number.MAX_SAFE_INTEGER) - (modelPositions.get(b.key) ?? Number.MAX_SAFE_INTEGER)
     || b.providers - a.providers
     || collator.compare(b.first.release, a.first.release)
     || collator.compare(a.title, b.title)
@@ -485,10 +476,21 @@ try {
   for (const offer of offers) {
     offer.search += ' ' + titles.get(offer.model).toLowerCase();
   }
-  for (const [key, title] of featured) if (titles.has(key)) titles.set(key, title);
-  chartModel = featured.find(([key]) => offers.some(offer => offer.model === key && !offer.special))?.[0];
-  find('shortcuts').innerHTML = featured.filter(([key]) => titles.has(key)).map(([key, , label]) =>
-    `<button type="button" data-pick="${esc(key)}" aria-pressed="false">${esc(label)}</button>`).join('');
+  const order = snapshot.modelOrder || [];
+  order.forEach((model, position) => modelPositions.set(model, position));
+  const providersByModel = new Map();
+  for (const offer of offers) {
+    if (offer.special) continue;
+    if (!providersByModel.has(offer.model)) providersByModel.set(offer.model, new Set());
+    providersByModel.get(offer.model).add(offer.provider);
+  }
+  const popular = order.filter(model => providersByModel.has(model));
+  chartModel = popular.find(model => providersByModel.get(model).size > 1)
+    || popular[0] || providersByModel.keys().next().value;
+  find('shortcuts').innerHTML = popular.slice(0, 4).map(model => {
+    const name = esc(titles.get(model));
+    return `<button type="button" data-pick="${esc(model)}" aria-pressed="false" title="${name}">${name}</button>`;
+  }).join('');
   if (state.model && titles.has(state.model)) state.expanded.add(state.model);
   else state.model = '';
   find('search').value = state.query;

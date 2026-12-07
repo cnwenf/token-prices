@@ -156,6 +156,7 @@ select:hover{background:var(--raised)}
 .shortcuts button{
   min-height:36px;padding:4px 8px;border:1px solid var(--line);background:var(--panel);
   border-radius:var(--radius-control);color:var(--secondary);font-size:13px;white-space:nowrap;
+  max-width:172px;overflow:hidden;text-overflow:ellipsis;
 }
 .shortcuts button:hover,.shortcuts button[aria-pressed=true]{background:var(--raised);color:var(--ink);border-color:var(--control-line)}
 .result-line{margin-block:12px 8px;color:var(--secondary);font-size:14px}

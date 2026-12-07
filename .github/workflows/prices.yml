@@ -74,9 +74,13 @@ jobs:
 
           with open(sys.argv[1], encoding="utf-8") as file:
               snapshot = json.load(file)
+          order = snapshot["modelOrder"]
+          if len(order) < 20 or len(set(order)) != len(order) or not set(order) <= {row["model"] for row in snapshot["offers"]}:
+              raise SystemExit("The live model order is incomplete or inconsistent.")
           summary = [
               "The live pricing snapshot matches this workflow's output.",
               f"Refreshed at {snapshot['updated']} with {len(snapshot['offers']):,} quotes.",
+              f"Verified the ordering for {len(order)} quoted models using data through {snapshot['modelOrderThrough']}.",
           ]
           for source in snapshot["sources"]:
               if source["state"] != "ok":

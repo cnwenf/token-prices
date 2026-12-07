@@ -7,11 +7,14 @@ import math
 import re
 import sys
 import time
+from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.request import Request, urlopen
 
 CATALOG_URL = "https://models.dev/api.json"
+OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+OPENROUTER_WEEK_URL = "https://openrouter.ai/api/frontend/v1/rankings/models?view=week"
 DEEPSEEK_URL = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing"
 FX_URL = "https://api.frankfurter.dev/v2/rate/USD/CNY"
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +26,9 @@ PRICING_FIELDS = {
 def fetch(url):
     for attempt in range(3):
         try:
-            request = Request(url, headers={"User-Agent": "TokenBijia/1.0 public price catalog"})
+            request = Request(url, headers={
+                "User-Agent": "TokenPrices/1.0 public price catalog", "Cache-Control": "no-cache",
+            })
             with urlopen(request, timeout=25) as response:
                 return response.read(16_000_000).decode("utf-8")
         except (OSError, ValueError) as error:
@@ -53,6 +58,80 @@ def canonical(provider, model, aliases):
         org, name = key.casefold().strip().split("/", 1)
         return f"{aliases.get(org, org)}/{name}"
     return f"{aliases.get(provider, provider)}/{model['id'].casefold()}"
+
+
+def per_million(value):
+    try:
+        return number(float(Decimal(str(value)) * 1_000_000))
+    except (InvalidOperation, OverflowError):
+        return None
+
+
+def merge_openrouter_prices(offers, models, aliases, checked):
+    existing = {row["id"].casefold(): row for row in offers if row["provider"] == "openrouter"}
+    lookup = {key: row["model"] for key, row in existing.items()}
+    refreshed = {}
+    price_fields = {"input": "prompt", "output": "completion", "read": "input_cache_read", "write": "input_cache_write"}
+    for model in models:
+        model_id = model.get("id", "").strip().casefold()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._:-]*", model_id):
+            continue
+        modes = model.get("architecture") or {}
+        if "text" not in modes.get("input_modalities", []) or "text" not in modes.get("output_modalities", []):
+            continue
+        raw_prices = model.get("pricing") or {}
+        prices = {field: per_million(raw_prices.get(key)) for field, key in price_fields.items()}
+        if prices["input"] is None or prices["output"] is None:
+            continue
+        bare_id, separator, variant = model_id.partition(":")
+        old = existing.get(model_id, {})
+        base = existing.get(bare_id, {})
+        group = old.get("model") or base.get("model") or canonical("openrouter", {"canonical_model_id": bare_id}, aliases)
+        created = number(model.get("created"))
+        refreshed[model_id] = {
+            **old, "id": model_id, "model": group, "name": model.get("name") or model_id,
+            "provider": "openrouter", "currency": "USD", "prices": prices,
+            "context": number(model.get("context_length")) or old.get("context"), "tiers": old.get("tiers", []),
+            "source": "OpenRouter", "sourceUrl": f"https://openrouter.ai/{model_id}", "checked": checked,
+            "release": old.get("release") or (dt.datetime.fromtimestamp(created, dt.timezone.utc).date().isoformat() if created else ""),
+            "note": "OpenRouter 路由标价，实际单价随端点变化",
+        }
+        lookup[model_id] = group
+        slug = model.get("canonical_slug")
+        if isinstance(slug, str) and "/" in slug:
+            slug = slug.casefold().partition(":")[0]
+            lookup[slug + separator + variant] = group
+    return [
+        row for row in offers if row["provider"] != "openrouter" or row["id"].casefold() not in refreshed
+    ] + list(refreshed.values()), lookup
+
+
+def model_order(rows, lookup, today):
+    dated = []
+    for row in rows:
+        try:
+            date = dt.date.fromisoformat(row["date"][:10])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if today - dt.timedelta(days=6) <= date <= today:
+            dated.append((date, row))
+    if not dated or (today - max(date for date, _ in dated)).days > 3:
+        raise ValueError("OpenRouter usage snapshot is out of date or missing")
+
+    def volume(row):
+        raw = row.get("rankingMetricValue")
+        return int(raw) if re.fullmatch(r"[0-9]+", str(raw)) else 0
+
+    ordered = {}
+    for _, row in sorted(dated, key=lambda entry: (-volume(entry[1]), entry[1].get("variant_permaslug") or "")):
+        if not volume(row):
+            continue
+        variant = row.get("variant_permaslug")
+        slug = row.get("model_permaslug")
+        group = lookup.get(variant) or lookup.get(slug)
+        if group:
+            ordered[group] = None
+    return list(ordered), max(date for date, _ in dated).isoformat()
 
 
 class Tables(HTMLParser):
@@ -202,15 +281,20 @@ def main():
     args.add_argument("--catalog")
     args.add_argument("--deepseek")
     args.add_argument("--fx")
+    args.add_argument("--openrouter-models")
+    args.add_argument("--openrouter-week")
     options = args.parse_args()
     output = ROOT / "public/prices.json"
     previous = json.loads(output.read_text(encoding="utf-8")) if output.exists() else {}
     config = json.loads((ROOT / "scripts/providers.json").read_text(encoding="utf-8"))
-    today = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+    now = dt.datetime.now(dt.timezone.utc)
+    today = now.isoformat(timespec="seconds")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
         catalog_task = pool.submit(read_input, options.catalog, CATALOG_URL)
         deepseek_task = pool.submit(read_input, options.deepseek, DEEPSEEK_URL)
         fx_task = pool.submit(read_input, options.fx, FX_URL)
+        openrouter_models = pool.submit(read_input, options.openrouter_models, OPENROUTER_MODELS_URL)
+        openrouter_week = pool.submit(read_input, options.openrouter_week, OPENROUTER_WEEK_URL)
         rows, providers = catalog_rows(json.loads(catalog_task.result()), config, today)
         states = [{"name": "Models.dev", "url": CATALOG_URL, "state": "ok", "checked": today}]
         try:
@@ -235,8 +319,24 @@ def main():
         states.append({"name": "Frankfurter 汇率", "url": FX_URL, "state": fx_state,
                        "checked": exchange["date"] if exchange else None})
 
+        rows, lookup = merge_openrouter_prices(
+            rows, json.loads(openrouter_models.result())["data"], config["aliases"], today,
+        )
+        live_count = sum(row["source"] == "OpenRouter" for row in rows)
+        if live_count < 50:
+            raise ValueError(f"OpenRouter returned only {live_count} comparable model prices")
+        providers.setdefault("openrouter", {
+            "name": "OpenRouter", "region": "intl", "kind": "gateway", "url": "https://openrouter.ai/models",
+        })
+        order, through = model_order(json.loads(openrouter_week.result())["data"], lookup, now.date())
+        if len(order) < 20:
+            raise ValueError(f"OpenRouter usage matched only {len(order)} quoted model groups")
+
     snapshot = {
         "updated": today, "exchange": exchange, "sources": states,
+        "modelOrder": order,
+        "modelOrderThrough": through,
+        "modelOrderAttribution": f"Source: OpenRouter (openrouter.ai/rankings), as of {through}. Licensed under CC BY 4.0.",
         "providers": {k: v for k, v in providers.items() if any(row["provider"] == k for row in rows)},
         "offers": sorted(rows, key=lambda r: (r["model"], r["provider"], r["id"])),
     }
@@ -244,6 +344,7 @@ def main():
     temp.write_text(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     temp.replace(output)
     print(f"Published snapshot: {len(snapshot['providers'])} provider catalogs, {len(set(r['model'] for r in rows))} models, {len(rows)} offers")
+    print(f"OpenRouter: refreshed {live_count} prices and matched {len(order)} model groups (usage through {through})")
 
 
 if __name__ == "__main__":
